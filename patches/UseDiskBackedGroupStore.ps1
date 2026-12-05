@@ -7,7 +7,8 @@ function Replace-Exact([string]$old, [string]$new, [string]$description) {
     $script:source = $script:source.Replace($old, $new)
 }
 
-Replace-Exact ('        var groupData = sink.GroupData;' + [Environment]::NewLine + '        var groupEntries = sink.GroupEntries;') '        var groupEntries = sink.GroupEntries;' 'group-data collection declaration'
+$old = '        var groupData = sink.GroupData;' + [Environment]::NewLine + '        var groupEntries = sink.GroupEntries;'
+Replace-Exact $old '        var groupEntries = sink.GroupEntries;' 'group-data collection declaration'
 
 $old = @'
         foreach (var data in groupData)
@@ -23,13 +24,14 @@ $old = @'
 Replace-Exact $old ('        sink.WriteGroupDataTo(file);' + [Environment]::NewLine + '        ') 'final group-data write loop'
 
 Replace-Exact '    private sealed class GroupSink' '    private sealed class GroupSink : IDisposable' 'GroupSink declaration'
-Replace-Exact '            _batchCapacity = Math.Max(1, _maxThreads * 2);' @'
-            _batchCapacity = Math.Max(1, _maxThreads * 2);
-            // Store compressed groups on disk rather than retaining the whole Wii image in RAM.
-            var tempPath = Path.Combine(Path.GetTempPath(), "rvzsharp-" + Guid.NewGuid().ToString("N") + ".tmp");
-            _spool = new FileStream(tempPath, FileMode.CreateNew, FileAccess.ReadWrite,
-                FileShare.None, 1024 * 1024, FileOptions.SequentialScan | FileOptions.DeleteOnClose);
-'@ 'GroupSink constructor batch capacity'
+
+$old = '            _batchCapacity = Math.Max(1, _maxThreads * 2);'
+$new = $old + [Environment]::NewLine +
+'            // Store compressed groups on disk rather than retaining the whole Wii image in RAM.' + [Environment]::NewLine +
+'            var tempPath = Path.Combine(Path.GetTempPath(), "rvzsharp-" + Guid.NewGuid().ToString("N") + ".tmp");' + [Environment]::NewLine +
+'            _spool = new FileStream(tempPath, FileMode.CreateNew, FileAccess.ReadWrite,' + [Environment]::NewLine +
+'                FileShare.None, 1024 * 1024, FileOptions.SequentialScan | FileOptions.DeleteOnClose);'
+Replace-Exact $old $new 'GroupSink constructor batch capacity'
 
 $old = @'
         public List<byte[]> GroupData { get; } = [];
