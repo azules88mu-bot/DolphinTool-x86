@@ -22,10 +22,10 @@ jobs:
           ref: 428a106dc6d3fa0e4756b34b45de6f0a93e440ab
           path: upstream/RVZSharp
 
-      - name: Install .NET 8 SDK
+      - name: Install .NET 11 SDK (C# 15 compiler)
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 11.0.x
 
       - name: Publish self-contained 32-bit Windows executable
         shell: pwsh
