@@ -1,0 +1,57 @@
+name: Build RVZ converter (Windows x86)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout this project
+        uses: actions/checkout@v4
+
+      - name: Checkout RVZSharp engine
+        uses: actions/checkout@v4
+        with:
+          repository: purelogiccode/RVZSharp
+          ref: 428a106dc6d3fa0e4756b34b45de6f0a93e440ab
+          path: upstream/RVZSharp
+
+      - name: Install .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish self-contained 32-bit Windows executable
+        shell: pwsh
+        run: |
+          dotnet publish upstream/RVZSharp/RVZSharp.Cli/RVZSharp.Cli.csproj `
+            --configuration Release `
+            --framework net8.0 `
+            --runtime win-x86 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:DebugType=None `
+            --output publish/win-x86
+
+      - name: Assemble portable package
+        shell: pwsh
+        run: |
+          Copy-Item README.txt publish/win-x86/README.txt
+          Copy-Item Convertir-a-RVZ.bat publish/win-x86/Convertir-a-RVZ.bat
+          Compress-Archive -Path publish/win-x86/* -DestinationPath RVZSharp-Windows-x86-experimental.zip -Force
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: RVZSharp-Windows-x86-experimental
+          path: RVZSharp-Windows-x86-experimental.zip
+          if-no-files-found: error
+          retention-days: 30
