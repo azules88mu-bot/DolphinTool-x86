@@ -2,10 +2,12 @@ $ErrorActionPreference = 'Stop'
 $path = 'upstream/RVZSharp/RVZSharp/WiaRvzWriter.cs'
 $source = [System.IO.File]::ReadAllText($path)
 
-$old = '        var groupData = sink.GroupData;' + [Environment]::NewLine + '        var groupEntries = sink.GroupEntries;'
-$new = '        var groupEntries = sink.GroupEntries;'
-if (-not $source.Contains($old)) { throw 'Could not locate group-data collection declaration.' }
-$source = $source.Replace($old, $new)
+function Replace-Exact([string]$old, [string]$new, [string]$description) {
+    if (-not $script:source.Contains($old)) { throw "Could not locate: $description" }
+    $script:source = $script:source.Replace($old, $new)
+}
+
+Replace-Exact ('        var groupData = sink.GroupData;' + [Environment]::NewLine + '        var groupEntries = sink.GroupEntries;') '        var groupEntries = sink.GroupEntries;' 'group-data collection declaration'
 
 $old = @'
         foreach (var data in groupData)
@@ -18,11 +20,17 @@ $old = @'
             }
         }
 '@
-$new = '        sink.WriteGroupDataTo(file)' + [Environment]::NewLine + '        '
-if (-not $source.Contains($old)) { throw 'Could not locate final group-data write loop.' }
-$source = $source.Replace($old, $new)
+Replace-Exact $old ('        sink.WriteGroupDataTo(file);' + [Environment]::NewLine + '        ') 'final group-data write loop'
 
-$source = $source.Replace('    private sealed class GroupSink', '    private sealed class GroupSink : IDisposable')
+Replace-Exact '    private sealed class GroupSink' '    private sealed class GroupSink : IDisposable' 'GroupSink declaration'
+Replace-Exact '            _batchCapacity = Math.Max(1, _maxThreads * 2);' @'
+            _batchCapacity = Math.Max(1, _maxThreads * 2);
+            // Store compressed groups on disk rather than retaining the whole Wii image in RAM.
+            var tempPath = Path.Combine(Path.GetTempPath(), "rvzsharp-" + Guid.NewGuid().ToString("N") + ".tmp");
+            _spool = new FileStream(tempPath, FileMode.CreateNew, FileAccess.ReadWrite,
+                FileShare.None, 1024 * 1024, FileOptions.SequentialScan | FileOptions.DeleteOnClose);
+'@ 'GroupSink constructor batch capacity'
+
 $old = @'
         public List<byte[]> GroupData { get; } = [];
 
@@ -33,21 +41,6 @@ $new = @'
         private readonly List<(long Offset, int Length)> _groupData = [];
 
         public List<GroupEntry> GroupEntries { get; } = [];
-
-        public GroupSink(RvzWriteOptions options, bool isWia, CancellationToken cancellationToken)
-        {
-            _options = options;
-            _isWia = isWia;
-            _cancellationToken = cancellationToken;
-            _maxThreads = options.MaxThreads > 0 ? options.MaxThreads : Environment.ProcessorCount;
-            // Keep only a small batch in RAM. Compressed groups are spooled to disk so
-            // large Wii images can be converted by 32-bit processes without retaining
-            // several gigabytes of output in the managed heap.
-            _batchCapacity = Math.Max(1, _maxThreads * 2);
-            var tempPath = Path.Combine(Path.GetTempPath(), "rvzsharp-" + Guid.NewGuid().ToString("N") + ".tmp");
-            _spool = new FileStream(tempPath, FileMode.CreateNew, FileAccess.ReadWrite,
-                FileShare.None, 1024 * 1024, FileOptions.SequentialScan | FileOptions.DeleteOnClose);
-        }
 
         public void WriteGroupDataTo(Stream output)
         {
@@ -75,8 +68,7 @@ $new = @'
 
         public void Dispose() => _spool.Dispose();
 '@
-if (-not $source.Contains($old)) { throw 'Could not locate GroupSink data properties.' }
-$source = $source.Replace($old, $new)
+Replace-Exact $old $new 'GroupSink data properties'
 
 $old = @'
             foreach (var result in results)
@@ -94,8 +86,8 @@ $new = @'
                 GroupEntries.Add(result.Entry);
             }
 '@
-if (-not $source.Contains($old)) { throw 'Could not locate GroupSink result collection.' }
-$source = $source.Replace($old, $new)
+Replace-Exact $old $new 'GroupSink result collection'
+Replace-Exact '        var sink = new GroupSink(options, isWia, cancellationToken);' '        using var sink = new GroupSink(options, isWia, cancellationToken);' 'GroupSink creation'
 
 [System.IO.File]::WriteAllText($path, $source, [System.Text.UTF8Encoding]::new($false))
 Write-Host 'Applied disk-backed RVZ group store.'
